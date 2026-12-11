@@ -1,0 +1,94 @@
+/* BILL-GRID v1.1.0 — Design Tokens (Swiss-Japanese Brutalist) */
+/* Zero external network dependencies: locally bundled woff2 fonts */
+
+@font-face {
+  font-family: 'BillGridSans';
+  src: url('../fonts/sans-var.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/jetbrains-mono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/jetbrains-mono-700.woff2') format('woff2');
+  font-weight: 700 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Color Palette — High-Contrast Monochrome + Industrial Signal Accents */
+  --bg-app: #f4f4f0;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eaeae4;
+  --bg-dark: #111111;
+  --bg-paper: #ffffff;
+
+  --ink-primary: #111111;
+  --ink-secondary: #4a4a45;
+  --ink-muted: #76766e;
+  --ink-inverse: #ffffff;
+
+  --border-strong: #111111;
+  --border-mid: #b8b8b0;
+  --border-subtle: #dcdcd4;
+
+  /* Semantic Status Colors */
+  --accent-signal: #d9381e;      /* Swiss vermilion */
+  --accent-signal-bg: #fdece9;
+  --status-draft: #555550;
+  --status-draft-bg: #e8e8e2;
+  --status-sent: #1d4ed8;
+  --status-sent-bg: #dbeafe;
+  --status-accepted: #0f766e;
+  --status-accepted-bg: #ccfbf1;
+  --status-paid: #15803d;
+  --status-paid-bg: #dcfce7;
+  --status-partial: #b45309;
+  --status-partial-bg: #fef3c7;
+  --status-void: #991b1b;
+  --status-void-bg: #fee2e2;
+  --status-overdue: #b91c1c;
+  --status-overdue-bg: #fee2e2;
+
+  /* Typography */
+  --font-sans: 'BillGridSans', 'Inter', 'Helvetica Neue', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Type Scale */
+  --text-xs: 0.75rem;     /* 12px */
+  --text-sm: 0.8125rem;   /* 13px */
+  --text-base: 0.875rem;  /* 14px */
+  --text-md: 1rem;        /* 16px */
+  --text-lg: 1.25rem;     /* 20px */
+  --text-xl: 1.5rem;      /* 24px */
+
+  /* Spacing */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Structural Borders (Zero border-radius brutalism) */
+  --radius-none: 0px;
+  --border-1: 1px solid var(--border-strong);
+  --border-2: 2px solid var(--border-strong);
+  --shadow-brutal: 4px 4px 0px var(--ink-primary);
+  --shadow-paper: 0 12px 32px rgba(0, 0, 0, 0.14), 0 0 0 1px #111111;
+
+  /* Layout Dimensions */
+  --topbar-height: 52px;
+  --sidebar-width: 260px;
+}

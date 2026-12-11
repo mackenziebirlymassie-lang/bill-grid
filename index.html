@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BILL-GRID — Deterministic Billing &amp; Tax Engine</title>
+  <meta name="theme-color" content="#111111" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/layout.css" />
+</head>
+<body>
+  <!-- Storage Quota Warning Banner (> 3.5 MB) -->
+  <div id="storage-banner" class="storage-banner hidden" role="alert">
+    <span id="storage-banner-text">STORAGE WARNING: Workspace exceeds 3.5 MB. Export a JSON backup.</span>
+    <button type="button" class="btn btn-sm" id="btn-banner-backup">Backup JSON</button>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">BG</span>
+      <span class="brand-title">BILL-GRID</span>
+      <span class="brand-ver">v1.1.0</span>
+    </div>
+    <nav class="topbar-nav" aria-label="Workspace tools">
+      <button type="button" class="btn btn-dark" id="btn-open-issuer">Issuer</button>
+      <button type="button" class="btn btn-dark" id="btn-open-clients">Clients</button>
+      <button type="button" class="btn btn-dark" id="btn-open-catalog">Catalog</button>
+      <button type="button" class="btn btn-dark" id="btn-open-recurring">
+        Recurring <span id="recurring-due-badge" class="due-pill hidden">0</span>
+      </button>
+      <button type="button" class="btn btn-dark" id="btn-open-tax-summary">Tax / CSV</button>
+      <button type="button" class="btn btn-dark" id="btn-export-json">Backup</button>
+      <label class="btn btn-dark" style="cursor:pointer;">
+        Restore
+        <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+      </label>
+      <button type="button" class="btn btn-signal" id="btn-print-doc">Print / PDF (A4)</button>
+    </nav>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Sidebar: Document Registry -->
+    <aside class="sidebar" aria-label="Document list">
+      <div class="sidebar-header">
+        <div class="sidebar-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-new-quotation" title="Alt+Q">+ Quotation</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-new-invoice" title="Alt+N">+ Invoice</button>
+        </div>
+        <div class="sidebar-controls">
+          <input type="text" id="sidebar-search" placeholder="Search # / client (Ctrl+K)" aria-label="Search documents" />
+          <select id="sidebar-sort" aria-label="Sort or filter documents">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="amount_desc">Amount ↓</option>
+            <option value="overdue">Overdue Only</option>
+            <option value="wht_pending">WHT Cert Pending</option>
+          </select>
+        </div>
+      </div>
+      <div class="filter-tabs" role="tablist">
+        <button type="button" class="filter-tab active" data-filter="all">All</button>
+        <button type="button" class="filter-tab" data-filter="quotation">QUO</button>
+        <button type="button" class="filter-tab" data-filter="invoice">INV</button>
+        <button type="button" class="filter-tab" data-filter="receipt">RCT</button>
+        <button type="button" class="filter-tab" data-filter="credit_note">CN</button>
+      </div>
+      <ul id="doc-list" class="doc-list"></ul>
+    </aside>
+
+    <!-- Split Pane: 55% Editor / 45% Live A4 Preview -->
+    <div class="split-pane">
+      <section id="editor-pane" class="editor-pane" aria-label="Document editor"></section>
+      <section class="preview-pane" aria-label="Live A4 print preview">
+        <div class="preview-toolbar">
+          <span>LIVE A4 PREVIEW (210 × 297 mm)</span>
+          <span id="preview-render-ms" class="mono">0.0 ms</span>
+        </div>
+        <div id="a4-scale-wrapper" class="a4-scale-wrapper">
+          <article id="a4-sheet" class="a4-sheet"></article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal: Issuer Profile -->
+  <div id="modal-issuer" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-issuer-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-issuer-title" class="modal-title">Issuer Profile, Banks &amp; Numbering</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-issuer">Close</button>
+      </div>
+      <form id="form-issuer" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="iss-brand">Brand Name</label>
+            <input type="text" id="iss-brand" required />
+          </div>
+          <div>
+            <label class="field-label" for="iss-legal">Legal Name</label>
+            <input type="text" id="iss-legal" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="iss-taxid">Tax ID (NPWP / TIN / VAT)</label>
+            <input type="text" id="iss-taxid" class="mono" />
+          </div>
+          <div>
+            <label class="field-label" for="iss-email">Email</label>
+            <input type="email" id="iss-email" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="iss-address">Physical Address</label>
+          <textarea id="iss-address" rows="2"></textarea>
+        </div>
+
+        <div class="section-header" style="margin-top:6px;"><span class="section-title">Bank Accounts (Presets)</span></div>
+        <div id="iss-banks-list"></div>
+        <div class="bank-add-box">
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="iss-bank-label">Label</label>
+              <input type="text" id="iss-bank-label" placeholder="e.g. BCA IDR" />
+            </div>
+            <div>
+              <label class="field-label" for="iss-bank-name">Bank Name</label>
+              <input type="text" id="iss-bank-name" placeholder="Bank Central Asia" />
+            </div>
+            <div>
+              <label class="field-label" for="iss-bank-currency">Currency</label>
+              <select id="iss-bank-currency">
+                <option value="IDR">IDR</option>
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="SGD">SGD</option>
+                <option value="JPY">JPY</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-3" style="margin-top:6px;">
+            <div>
+              <label class="field-label" for="iss-bank-acc">Account Number</label>
+              <input type="text" id="iss-bank-acc" class="mono" />
+            </div>
+            <div>
+              <label class="field-label" for="iss-bank-holder">Account Holder</label>
+              <input type="text" id="iss-bank-holder" />
+            </div>
+            <div>
+              <label class="field-label" for="iss-bank-swift">SWIFT / BI-FAST</label>
+              <input type="text" id="iss-bank-swift" class="mono" />
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <button type="button" class="btn btn-sm" id="btn-add-bank">+ Add Bank Account</button>
+          </div>
+        </div>
+
+        <div class="section-header" style="margin-top:6px;"><span class="section-title">Document Numbering Patterns</span></div>
+        <div class="form-grid-4">
+          <div>
+            <label class="field-label" for="iss-num-quo">Quotation</label>
+            <input type="text" id="iss-num-quo" class="mono" />
+          </div>
+          <div>
+            <label class="field-label" for="iss-num-inv">Invoice</label>
+            <input type="text" id="iss-num-inv" class="mono" />
+          </div>
+          <div>
+            <label class="field-label" for="iss-num-rct">Receipt</label>
+            <input type="text" id="iss-num-rct" class="mono" />
+          </div>
+          <div>
+            <label class="field-label" for="iss-num-cn">Credit Note</label>
+            <input type="text" id="iss-num-cn" class="mono" />
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="margin-top:6px;">
+          <div>
+            <div class="section-header"><span class="section-title">Signature / Stamp (&lt;50 KB)</span></div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="file" id="iss-sig-file" accept="image/png,image/jpeg,image/webp" />
+              <button type="button" class="btn btn-sm" id="btn-clear-sig">Clear</button>
+            </div>
+            <div id="iss-sig-preview"></div>
+          </div>
+          <div>
+            <div class="section-header"><span class="section-title">QRIS / Payment QR (&lt;50 KB)</span></div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input type="file" id="iss-qris-file" accept="image/png,image/jpeg,image/webp" />
+              <button type="button" class="btn btn-sm" id="btn-clear-qris">Clear</button>
+            </div>
+            <div id="iss-qris-preview"></div>
+          </div>
+        </div>
+      </form>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn btn-sm" id="btn-reset-workspace" style="color:var(--accent-signal);border-color:var(--accent-signal);">Clear Demo Data</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" data-close-modal="modal-issuer">Cancel</button>
+          <button type="submit" form="form-issuer" class="btn btn-primary">Save Issuer Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Client Directory -->
+  <div id="modal-clients" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-clients-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-clients-title" class="modal-title">Client Directory</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-clients">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="clients-list"></div>
+        <div class="section-header" style="margin-top:8px;">
+          <span class="section-title" id="cli-form-heading">Add New Client</span>
+          <button type="button" class="btn btn-sm hidden" id="btn-cancel-cli-edit">Cancel Edit</button>
+        </div>
+        <form id="form-add-client" style="display:flex;flex-direction:column;gap:10px;">
+          <input type="hidden" id="cli-edit-id" value="" />
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="cli-name">Organization Name</label>
+              <input type="text" id="cli-name" required />
+            </div>
+            <div>
+              <label class="field-label" for="cli-taxid">Tax ID</label>
+              <input type="text" id="cli-taxid" class="mono" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="cli-email">Billing Email</label>
+              <input type="email" id="cli-email" />
+            </div>
+            <div>
+              <label class="field-label" for="cli-contact">Billing Contact</label>
+              <input type="text" id="cli-contact" />
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="cli-address">Address</label>
+            <input type="text" id="cli-address" />
+          </div>
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="cli-currency">Default Currency</label>
+              <select id="cli-currency">
+                <option value="USD">USD ($)</option>
+                <option value="IDR">IDR (Rp)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="SGD">SGD (S$)</option>
+                <option value="JPY">JPY (¥)</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cli-terms">Payment Terms</label>
+              <select id="cli-terms">
+                <option value="0">Due on Receipt</option>
+                <option value="7">Net 7</option>
+                <option value="14" selected>Net 14</option>
+                <option value="30">Net 30</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-cli-submit">Add Client</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Reusable Item Catalog -->
+  <div id="modal-catalog" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-catalog-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-catalog-title" class="modal-title">Reusable Service &amp; Item Catalog</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-catalog">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="catalog-list"></div>
+        <div class="section-header" style="margin-top:8px;"><span class="section-title">Add Catalog Preset</span></div>
+        <form id="form-add-catalog" style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label class="field-label" for="cat-desc">Description</label>
+            <input type="text" id="cat-desc" required placeholder="e.g. Architecture Review" />
+          </div>
+          <div class="form-grid-4">
+            <div>
+              <label class="field-label" for="cat-unit">Unit</label>
+              <input type="text" id="cat-unit" value="hrs" required />
+            </div>
+            <div>
+              <label class="field-label" for="cat-currency">Currency</label>
+              <select id="cat-currency">
+                <option value="USD">USD</option>
+                <option value="IDR">IDR</option>
+                <option value="EUR">EUR</option>
+                <option value="SGD">SGD</option>
+                <option value="JPY">JPY</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="cat-price">Unit Price</label>
+              <input type="number" step="any" min="0" id="cat-price" class="num-input" required />
+            </div>
+            <div>
+              <label class="field-label" for="cat-disc">Disc %</label>
+              <input type="number" step="any" min="0" max="100" id="cat-disc" class="num-input" value="0" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Catalog Item</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Recurring Invoice Templates -->
+  <div id="modal-recurring" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-recurring-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-recurring-title" class="modal-title">Recurring Invoice Templates</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-recurring">Close</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="mono" style="font-size:11px;color:var(--ink-secondary);">Run due templates into Draft Invoices</span>
+          <button type="button" class="btn btn-signal btn-sm" id="btn-run-all-due">Generate All Due</button>
+        </div>
+        <div id="recurring-list"></div>
+        <div class="section-header" style="margin-top:8px;"><span class="section-title">Save Current Invoice / New Template</span></div>
+        <form id="form-add-recurring" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="rec-name">Template Name</label>
+              <input type="text" id="rec-name" required placeholder="e.g. Monthly Retainer" />
+            </div>
+            <div>
+              <label class="field-label" for="rec-client">Client</label>
+              <select id="rec-client"></select>
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="rec-freq">Frequency</label>
+              <select id="rec-freq">
+                <option value="monthly">Monthly</option>
+                <option value="quarterly">Quarterly</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="rec-next">Next Run Date</label>
+              <input type="date" id="rec-next" required />
+            </div>
+            <div>
+              <label class="field-label" for="rec-amount">Line Amount (1 unit)</label>
+              <input type="number" step="any" min="0" id="rec-amount" class="num-input" required />
+            </div>
+          </div>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label" for="rec-desc">Line Description</label>
+              <input type="text" id="rec-desc" value="Monthly Consulting Retainer" required />
+            </div>
+            <div>
+              <label class="field-label" for="rec-vat">VAT %</label>
+              <input type="number" step="any" min="0" id="rec-vat" class="num-input" value="0" />
+            </div>
+            <div>
+              <label class="field-label" for="rec-wht">WHT %</label>
+              <input type="number" step="any" min="0" id="rec-wht" class="num-input" value="0" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Recurring Template</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Annual Tax Summary & Filtered CSV Export -->
+  <div id="modal-tax-summary" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-tax-title">
+    <div class="modal" style="max-width:760px;">
+      <div class="modal-header">
+        <h2 id="modal-tax-title" class="modal-title">Annual Tax Summary &amp; Filtered CSV Ledger</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-tax-summary">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-4">
+          <div>
+            <label class="field-label" for="tax-filter-year">Year</label>
+            <input type="text" id="tax-filter-year" class="mono" placeholder="All (e.g. 2026)" />
+          </div>
+          <div>
+            <label class="field-label" for="tax-filter-quarter">Quarter</label>
+            <select id="tax-filter-quarter">
+              <option value="">All Quarters</option>
+              <option value="1">Q1 (Jan–Mar)</option>
+              <option value="2">Q2 (Apr–Jun)</option>
+              <option value="3">Q3 (Jul–Sep)</option>
+              <option value="4">Q4 (Oct–Dec)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="tax-filter-client">Client</label>
+            <select id="tax-filter-client"><option value="">All Clients</option></select>
+          </div>
+          <div>
+            <label class="field-label" for="tax-filter-status">Status</label>
+            <select id="tax-filter-status">
+              <option value="">All Issued</option>
+              <option value="issued">Issued</option>
+              <option value="partially_paid">Partially Paid</option>
+              <option value="paid">Paid</option>
+              <option value="overdue">Overdue</option>
+              <option value="wht_pending">WHT Cert Pending</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="tax-filter-from">From Date</label>
+            <input type="date" id="tax-filter-from" />
+          </div>
+          <div>
+            <label class="field-label" for="tax-filter-to">To Date</label>
+            <input type="date" id="tax-filter-to" />
+          </div>
+        </div>
+        <div id="tax-summary-body"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-tax-summary">Close</button>
+        <button type="button" class="btn btn-signal" id="btn-export-filtered-csv">Export Filtered CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Record Payment & WHT Certificate -->
+  <div id="modal-payment" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-payment-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-payment-title" class="modal-title">Record Payment &amp; WHT Certificate</h2>
+        <button type="button" class="btn btn-dark btn-sm" data-close-modal="modal-payment">Close</button>
+      </div>
+      <form id="form-payment" class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="pay-date">Settlement Date</label>
+            <input type="date" id="pay-date" required />
+          </div>
+          <div>
+            <label class="field-label" for="pay-amount">Amount Received (<span id="pay-currency-label">USD</span>)</label>
+            <input type="number" step="any" min="0" id="pay-amount" class="num-input" required />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="pay-method">Payment Channel</label>
+            <input type="text" id="pay-method" value="Wire Transfer" required />
+          </div>
+          <div>
+            <label class="field-label" for="pay-ref">Bank / Transfer Reference</label>
+            <input type="text" id="pay-ref" class="mono" placeholder="e.g. TRX-998120" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="pay-wht-ref">WHT Certificate Ref (Bukti Potong / 1099)</label>
+            <input type="text" id="pay-wht-ref" class="mono" placeholder="Optional — leave blank if pending" />
+          </div>
+          <div>
+            <label class="field-label" for="pay-wht-date">WHT Certificate Date</label>
+            <input type="date" id="pay-wht-date" />
+          </div>
+        </div>
+      </form>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close-modal="modal-payment">Cancel</button>
+        <button type="submit" form="form-payment" class="btn btn-primary">Record Payment</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
